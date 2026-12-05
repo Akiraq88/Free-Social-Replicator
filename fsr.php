@@ -3,7 +3,7 @@
  * Plugin Name: Free Social Replicator
  * Plugin URI:  https://github.com/Akiraq88/Free-Social-Replicator
  * Description: Publica automáticamente cada nota nueva en Facebook e Instagram con una imagen con título, resumen corto y enlace mediante la API oficial de Meta Graph.
- * Version:     1.0.1
+ * Version:     1.0.2
  * Author:      Free Social Replicator
  * Requires PHP: 7.4
  * Text Domain: free-social-replicator
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FSR_VERSION', '1.0.1' );
+define( 'FSR_VERSION', '1.0.2' );
 define( 'FSR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FSR_URL', plugin_dir_url( __FILE__ ) );
 

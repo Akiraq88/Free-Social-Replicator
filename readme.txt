@@ -4,7 +4,7 @@ Tags: social media, auto post, facebook, instagram, meta graph api, social auto 
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,11 @@ PHP 7.4 o superior con la extensión GD y soporte FreeType activados (solo reque
 Crea una App en developers.facebook.com de tipo Empresa ("Business"), añade los productos Facebook Pages e Instagram Graph API, y obtén un token de acceso de página con permisos `pages_manage_posts`, `pages_read_engagement`, `instagram_basic`, `instagram_content_publish`.
 
 == Changelog ==
+
+= 1.0.2 =
+* Se incluyen las tipografías Poppins en el paquete: la 1.0.1 las referenciaba pero no las distribuía, y la generación de imágenes fallaba con "No se encontró la tipografía".
+* Nuevos filtros de color para la placa: `fsr_bg_color`, `fsr_cat_label_color`, `fsr_accent_color`, `fsr_title_color` y `fsr_footer_color`, documentados en el README con ejemplos.
+* Se agrega la guía de configuración de Meta Graph API en `docs/guia-meta-graph.md`.
 
 = 1.0.1 =
 * Optimización de rendimiento: generación condicional de imagen únicamente cuando una red activa la requiere.
