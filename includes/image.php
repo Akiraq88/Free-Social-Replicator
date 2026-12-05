@@ -60,6 +60,11 @@ function fsr_load_image( $path, $max_pixels = 36000000 ) {
  *
  * Claves de $a: out, w, h, photo, logo, title, category, footer, font_title, font_label.
  *
+ * Los colores de marca (fondo, color de la etiqueta de categoría, barra de
+ * acento, título y pie) se pueden filtrar como arrays RGB con 'fsr_bg_color',
+ * 'fsr_cat_label_color', 'fsr_accent_color', 'fsr_title_color' y
+ * 'fsr_footer_color'.
+ *
  * @return true|string true si salió bien; si no, el texto del error.
  */
 function fsr_render( array $a ) {
@@ -74,7 +79,8 @@ function fsr_render( array $a ) {
 
 	$im = imagecreatetruecolor( $w, $h );
 	imagealphablending( $im, true );
-	imagefill( $im, 0, 0, imagecolorallocate( $im, 21, 21, 25 ) );
+	$bg = apply_filters( 'fsr_bg_color', array( 21, 21, 25 ) );
+	imagefill( $im, 0, 0, imagecolorallocate( $im, $bg[0], $bg[1], $bg[2] ) );
 
 	// Foto de fondo, recortada al centro (un poco hacia arriba, donde suelen estar las caras).
 	$src = fsr_load_image( $a['photo'] );
@@ -135,7 +141,8 @@ function fsr_render( array $a ) {
 	$line_h  = (int) round( $size * 1.28 );
 	$y_end   = $h - 150;
 	$y_top   = $y_end - count( $lines ) * $line_h;
-	$white   = imagecolorallocate( $im, 242, 242, 244 );
+	$white   = apply_filters( 'fsr_title_color', array( 242, 242, 244 ) );
+	$white   = imagecolorallocate( $im, $white[0], $white[1], $white[2] );
 	$shadow  = imagecolorallocatealpha( $im, 0, 0, 0, 80 );
 	$y_base  = $y_top + $size;
 	foreach ( $lines as $ln ) {
@@ -147,17 +154,18 @@ function fsr_render( array $a ) {
 	// Categoría (dorado) y barra de acento (rosa) sobre el título.
 	$y_label = $y_top - 28;
 	if ( '' !== trim( $a['category'] ) ) {
-		$gold = imagecolorallocate( $im, 227, 177, 92 );
-		imagettftext( $im, 28, 0, $mx, $y_label, $gold, $a['font_label'], mb_strtoupper( $a['category'], 'UTF-8' ) );
+		$gold = apply_filters( 'fsr_cat_label_color', array( 227, 177, 92 ) );
+		imagettftext( $im, 28, 0, $mx, $y_label, imagecolorallocate( $im, $gold[0], $gold[1], $gold[2] ), $a['font_label'], mb_strtoupper( $a['category'], 'UTF-8' ) );
 		$y_bar = $y_label - 28 - 26;
 	} else {
 		$y_bar = $y_top - 36;
 	}
-	imagefilledrectangle( $im, $mx, $y_bar, $mx + 96, $y_bar + 10, imagecolorallocate( $im, 255, 92, 147 ) );
+	$accent = apply_filters( 'fsr_accent_color', array( 255, 92, 147 ) );
+	imagefilledrectangle( $im, $mx, $y_bar, $mx + 96, $y_bar + 10, imagecolorallocate( $im, $accent[0], $accent[1], $accent[2] ) );
 
 	// Pie: dirección del sitio.
-	$muted = imagecolorallocate( $im, 180, 180, 190 );
-	imagettftext( $im, 28, 0, $mx, $h - 68, $muted, $a['font_label'], $a['footer'] );
+	$muted = apply_filters( 'fsr_footer_color', array( 180, 180, 190 ) );
+	imagettftext( $im, 28, 0, $mx, $h - 68, imagecolorallocate( $im, $muted[0], $muted[1], $muted[2] ), $a['font_label'], $a['footer'] );
 
 	$ok = imagejpeg( $im, $a['out'], 90 );
 	imagedestroy( $im );
