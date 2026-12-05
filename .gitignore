@@ -32,3 +32,8 @@ yarn-error.log*
 # Temporales y cachés
 tmp/
 .cache/
+
+# Dependencias de desarrollo y artefactos de test
+/vendor/
+.phpunit.result.cache
+.phpunit.cache/

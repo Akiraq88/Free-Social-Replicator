@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<ruleset name="Free Social Replicator">
+	<description>Chequeo de seguridad y correctitud del código del plugin.</description>
+
+	<file>fsr.php</file>
+	<file>uninstall.php</file>
+	<file>includes/image.php</file>
+
+	<arg name="extensions" value="php"/>
+	<arg name="colors"/>
+	<!-- El build falla solo con errores: los avisos son decisiones del código
+	     (por ejemplo image.php usa GD y el filesystem directo a propósito,
+	     para no depender de WordPress). -->
+	<arg name="warning-severity" value="0"/>
+
+	<config name="minimum_supported_wp_version" value="5.8"/>
+
+	<!-- Se corre el subconjunto de seguridad y correctitud del standard WordPress.
+	     El resto (docblocks, alineación, orden de arrays) queda fuera por ahora:
+	     son ~70 avisos de estilo sobre código que ya está en producción y
+	     arreglarlos no cambia el comportamiento. -->
+	<rule ref="WordPress.Security"/>
+	<rule ref="WordPress.DB"/>
+	<rule ref="WordPress.CodeAnalysis"/>
+	<rule ref="WordPress.WP"/>
+	<rule ref="WordPress.PHP"/>
+</ruleset>
