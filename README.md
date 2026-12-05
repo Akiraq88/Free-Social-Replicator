@@ -114,6 +114,83 @@ En el panel de la App, ve a **Permisos y características** (o Graph API Explore
 
 ---
 
+## 🎨 Personalización de Colores (Filtros para Desarrolladores)
+
+La placa se dibuja en `includes/image.php` con GD y trae cinco colores de marca fijos. Para alinearla con tu identidad visual sin editar el plugin (así las actualizaciones no pisan tus cambios), usá los filtros de WordPress. Todos reciben y devuelven un array de **tres enteros RGB entre 0 y 255**, sin canal alfa:
+
+| Filtro | Qué pinta | Por defecto (RGB) | Hex |
+|---|---|---|---|
+| `fsr_bg_color` | Fondo de la placa; se ve donde no llega la imagen destacada, o en todo el lienzo si la entrada no tiene imagen | `array( 21, 21, 25 )` | `#151519` |
+| `fsr_cat_label_color` | Texto de la categoría, en mayúsculas, arriba del título | `array( 227, 177, 92 )` | `#E3B15C` |
+| `fsr_accent_color` | Barra de acento de 96×10 px sobre la categoría y el título | `array( 255, 92, 147 )` | `#FF5C93` |
+| `fsr_title_color` | Título de la nota (detrás lleva una sombra negra fija) | `array( 242, 242, 244 )` | `#F2F2F4` |
+| `fsr_footer_color` | Pie de la placa con la dirección del sitio | `array( 180, 180, 190 )` | `#B4B4BE` |
+
+Los cinco se aplican en cada generación: al publicar, al reintentar desde el metabox y en la vista previa del editor.
+
+### Ejemplo: paleta propia
+
+Pegá esto en el `functions.php` de tu tema o, mejor, en un plugin propio o `mu-plugin`, para que no se pierda al cambiar de tema:
+
+```php
+/**
+ * Paleta personalizada para las placas de Free Social Replicator.
+ * Los filtros esperan un array de 3 enteros RGB (0-255), sin alfa.
+ */
+add_filter( 'fsr_bg_color',        'mi_sitio_fsr_bg' );
+add_filter( 'fsr_accent_color',    'mi_sitio_fsr_accent' );
+add_filter( 'fsr_cat_label_color', 'mi_sitio_fsr_cat' );
+add_filter( 'fsr_title_color',     'mi_sitio_fsr_title' );
+add_filter( 'fsr_footer_color',    'mi_sitio_fsr_footer' );
+
+function mi_sitio_fsr_bg( $rgb ) {
+	return array( 12, 14, 20 );      // #0C0E14
+}
+
+function mi_sitio_fsr_accent( $rgb ) {
+	return array( 0, 180, 160 );      // #00B4A0
+}
+
+function mi_sitio_fsr_cat( $rgb ) {
+	return array( 255, 196, 0 );      // #FFC400
+}
+
+function mi_sitio_fsr_title( $rgb ) {
+	return array( 255, 255, 255 );    // #FFFFFF
+}
+
+function mi_sitio_fsr_footer( $rgb ) {
+	return array( 150, 160, 175 );    // #96A0AF
+}
+```
+
+### Ejemplo: tomar el color de acento del tema
+
+Si el tema guarda su color principal en un `theme_mod`, podés derivar el de la barra de acento en vez de fijarlo a mano:
+
+```php
+add_filter( 'fsr_accent_color', function ( $rgb ) {
+	$hex = ltrim( (string) get_theme_mod( 'accent_color', '#FF5C93' ), '#' );
+	if ( 6 !== strlen( $hex ) ) {
+		return $rgb; // valor inesperado: dejamos el color por defecto
+	}
+	return array(
+		hexdec( substr( $hex, 0, 2 ) ),
+		hexdec( substr( $hex, 2, 2 ) ),
+		hexdec( substr( $hex, 4, 2 ) ),
+	);
+} );
+```
+
+### Notas
+
+- Devolvé siempre `array( $r, $g, $b )`. Si el array no tiene tres posiciones, `imagecolorallocate()` falla y la placa no se genera.
+- Los valores llegan tal cual, sin `sanitize_*`: castealos a `(int)` si vienen de un formulario o de un `get_option()`.
+- El degradado oscuro sobre la foto, la sombra del título y las medidas de cada elemento son fijos: no tienen filtro.
+- Estos filtros solo afectan el JPEG final; no tocan la pantalla de ajustes ni la vista previa HTML.
+
+---
+
 ## ⏱️ Configuración Recomendada de Cron (Hostinger / cPanel)
 
 WordPress ejecuta tareas programadas (como el retraso de publicación del plugin) mediante `WP-Cron`. Si tu sitio tiene poco tráfico durante ciertas horas, el cron puede demorarse hasta que alguien visite una página.
