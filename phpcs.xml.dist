@@ -5,6 +5,9 @@
 	<file>fsr.php</file>
 	<file>uninstall.php</file>
 	<file>includes/image.php</file>
+	<file>includes/api.php</file>
+	<file>includes/publisher.php</file>
+	<file>includes/admin.php</file>
 
 	<arg name="extensions" value="php"/>
 	<arg name="colors"/>

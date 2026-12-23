@@ -4,7 +4,7 @@ Tags: social media, auto post, facebook, instagram, meta graph api, social auto 
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,11 +16,11 @@ Publica automáticamente cada nueva entrada en Facebook e Instagram con una imag
 
 ### Características principales:
 * **Conexión Directa**: Utiliza la API oficial de Meta Graph sin pasar por servicios de terceros como Zapier, Buffer o Make, evitando costos mensuales y límites artificiales.
-* **Generación Automática de Imágenes**: Genera en el servidor imágenes optimizadas (1080×1350 vertical o 1080×1080 cuadrada) con la imagen destacada de fondo, degradados para legibilidad, el logo de tu sitio, la categoría y el título estilizado.
-* **Plantillas Personalizables**: Personaliza el texto para Facebook e Instagram con etiquetas dinámicas `{titulo}`, `{resumen}`, `{enlace}`, `{categoria}`, `{hashtags}`.
-* **Control Total por Entrada**: Caja en el editor de cada nota para omitir la publicación, forzar el envío manual, ver la vista previa de la imagen generada o reiniciar el estado.
-* **Modo Prueba (Dry Run)**: Permite probar la generación de imágenes y simular el proceso antes de publicar en tus redes reales.
-* **Registro de Actividad (Log)**: Panel de auditoría con los últimos eventos, estados y respuestas detalladas de la API.
+* **Generación Automática de Imágenes**: Genera en el servidor imágenes optimizadas (1080×1350 vertical, 1080×1080 cuadrada o 1080×1920 para Stories) con la imagen destacada de fondo, degradados configurables, el logo del sitio, la categoría y el título estilizado.
+* **Personalización Visual sin Código**: Selectores de color, posición del logo, visibilidad de categoría/pie y opacidad desde los ajustes (con soporte para filtros PHP).
+* **Customización Avanzada con Meta API**: Primer comentario automático con enlace en Facebook, programación nativa de Meta, Stories para Facebook e Instagram, carruseles de Instagram desde galerías, borrado sincronizado en Facebook y sobrescritura por entrada en el Metabox.
+* **Plantillas y Hashtags Inteligentes**: Etiquetas `{titulo}`, `{resumen}`, `{enlace}`, `{categoria}`, `{hashtags}`, `{tags}`, `{autor}`, `{fecha}` y mapeo de hashtags por categoría.
+* **Seguridad Reforzada**: Token cifrado en base de datos (`libsodium`/AES-256) o vía constante `FSR_META_TOKEN`, autenticación exclusiva por cabecera `Bearer`, locks atómicos y protección de directorio en `uploads/fsr/`.
 
 == Installation ==
 
@@ -39,10 +39,16 @@ Crea una App en developers.facebook.com de tipo Empresa ("Business"), añade los
 
 == Changelog ==
 
+= 1.1.0 =
+* Seguridad: cifrado del Access Token en reposo (libsodium / AES-256-CBC + HMAC) y soporte para constante `FSR_META_TOKEN` en `wp-config.php`.
+* Seguridad: envío de token exclusivo por cabecera `Bearer` (sin duplicarlo en body POST), bloqueo atómico contra envíos duplicados, validación de rutas en `uploads`, `.htaccess` Apache 2.4 y validación estricta de filtros RGB.
+* Seguridad: acciones destructivas y de publicación del Metabox y Ajustes migradas a peticiones `POST` con nonces.
+* Customización Meta API: primer comentario automático en Facebook, programación nativa de Meta, Stories 9:16 en Facebook e Instagram, carrusel automático en Instagram y borrado sincronizado en Facebook.
+* Customización visual y de textos: overrides por entrada en Metabox, selectores de color y diseño en Ajustes, variables `{tags}`, `{autor}`, `{fecha}` y mapa de hashtags por categoría.
+* Arquitectura: modularización en `includes/api.php`, `includes/publisher.php`, `includes/admin.php` y limpieza Multisite en `uninstall.php`.
+
 = 1.0.2 =
-* Se incluyen las tipografías Poppins en el paquete: la 1.0.1 las referenciaba pero no las distribuía, y la generación de imágenes fallaba con "No se encontró la tipografía".
-* Nuevos filtros de color para la placa: `fsr_bg_color`, `fsr_cat_label_color`, `fsr_accent_color`, `fsr_title_color` y `fsr_footer_color`, documentados en el README con ejemplos.
-* Se agrega la guía de configuración de Meta Graph API en `docs/guia-meta-graph.md`.
+* Tipografías Poppins incluidas directamente en el paquete junto a filtros de color para las placas y suite de tests + CI.
 
 = 1.0.1 =
 * Optimización de rendimiento: generación condicional de imagen únicamente cuando una red activa la requiere.

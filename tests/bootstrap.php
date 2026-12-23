@@ -4,19 +4,28 @@
  *
  * Carga las funciones del plugin con stubs mínimos de WordPress, para poder
  * probarlas sin una instalación completa: `includes/image.php` solo necesita
- * GD y `fsr.php` pide una docena de funciones de WordPress que acá se imitan.
+ * GD y el resto del plugin pide funciones básicas de WordPress que acá se imitan.
  *
  * @package FSR
  */
 
 define( 'FSR_TESTING', true );
 define( 'ABSPATH', dirname( __DIR__ ) . '/' );
+define( 'MINUTE_IN_SECONDS', 60 );
+define( 'HOUR_IN_SECONDS', 3600 );
 
 // Estado que los tests inspeccionan.
-$GLOBALS['fsr_test_options']         = array();
-$GLOBALS['fsr_test_filters']         = array();
-$GLOBALS['fsr_test_filter_defaults'] = array();
+$GLOBALS['fsr_test_options']          = array();
+$GLOBALS['fsr_test_filters']          = array();
+$GLOBALS['fsr_test_filter_defaults']  = array();
 $GLOBALS['fsr_test_filter_callbacks'] = array();
+$GLOBALS['fsr_test_tags']             = array();
+$GLOBALS['fsr_test_post_meta']        = array();
+$GLOBALS['fsr_test_http_requests']    = array();
+$GLOBALS['fsr_test_http_response']    = array(
+	'response' => array( 'code' => 200 ),
+	'body'     => '{"id":"999","post_id":"12345_999"}',
+);
 
 /* ---------------------------------------------------------------------
  * Stubs de WordPress
@@ -44,6 +53,14 @@ function get_option( $name, $default = false ) {
 		: $default;
 }
 
+function add_option( $name, $value = '', $deprecated = '', $autoload = 'yes' ) {
+	if ( array_key_exists( $name, $GLOBALS['fsr_test_options'] ) ) {
+		return false;
+	}
+	$GLOBALS['fsr_test_options'][ $name ] = $value;
+	return true;
+}
+
 function update_option( $name, $value, $autoload = null ) {
 	$GLOBALS['fsr_test_options'][ $name ] = $value;
 	return true;
@@ -63,6 +80,26 @@ function set_transient( $name, $value, $expiration = 0 ) {
 }
 
 function delete_transient( $name ) {
+	return true;
+}
+
+function get_post_meta( $post_id, $key = '', $single = false ) {
+	if ( isset( $GLOBALS['fsr_test_post_meta'][ $post_id ][ $key ] ) ) {
+		return $GLOBALS['fsr_test_post_meta'][ $post_id ][ $key ];
+	}
+	return $single ? '' : array();
+}
+
+function update_post_meta( $post_id, $key, $value ) {
+	if ( ! isset( $GLOBALS['fsr_test_post_meta'][ $post_id ] ) ) {
+		$GLOBALS['fsr_test_post_meta'][ $post_id ] = array();
+	}
+	$GLOBALS['fsr_test_post_meta'][ $post_id ][ $key ] = $value;
+	return true;
+}
+
+function delete_post_meta( $post_id, $key ) {
+	unset( $GLOBALS['fsr_test_post_meta'][ $post_id ][ $key ] );
 	return true;
 }
 
@@ -89,8 +126,6 @@ function has_excerpt( $post ) {
 
 function strip_shortcodes( $text ) {
 	$text = (string) $text;
-	// WordPress elimina el shortcode completo, con su contenido, cuando tiene
-	// etiqueta de cierre: [embed]...[/embed] no deja rastro.
 	$text = preg_replace( '/\[([a-zA-Z_][\w-]*)[^\]]*\].*?\[\/\1\]/s', '', $text );
 
 	return preg_replace( '/\[[^\]]*\]/', '', $text );
@@ -117,8 +152,107 @@ function get_the_category( $post_id ) {
 	return array( (object) array( 'name' => 'Actualidad' ) );
 }
 
+function get_the_tags( $post_id ) {
+	return $GLOBALS['fsr_test_tags'];
+}
+
+function get_the_author_meta( $field = '', $user_id = false ) {
+	return 'Redacción FSR';
+}
+
+function get_the_date( $format = '', $post = null ) {
+	return '23/12/2026';
+}
+
 function sanitize_key( $key ) {
 	return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) );
+}
+
+function sanitize_text_field( $str ) {
+	return trim( wp_strip_all_tags( (string) $str, true ) );
+}
+
+function sanitize_textarea_field( $str ) {
+	return trim( wp_strip_all_tags( (string) $str, false ) );
+}
+
+function sanitize_hex_color( $color ) {
+	if ( '' === $color ) {
+		return '';
+	}
+	return preg_match( '|^#([A-Fa-f0-9]{3}){1,2}$|', $color ) ? $color : null;
+}
+
+function absint( $maybeint ) {
+	return abs( (int) $maybeint );
+}
+
+function wp_unslash( $value ) {
+	return is_string( $value ) ? stripslashes( $value ) : $value;
+}
+
+function wp_json_encode( $data, $options = 0, $depth = 512 ) {
+	return json_encode( $data, $options, $depth );
+}
+
+function trailingslashit( $value ) {
+	return rtrim( (string) $value, '/\\' ) . '/';
+}
+
+function wp_mkdir_p( $target ) {
+	return is_dir( $target ) || @mkdir( $target, 0777, true );
+}
+
+function wp_upload_dir() {
+	$base = sys_get_temp_dir() . '/fsr-test-uploads';
+	wp_mkdir_p( $base );
+	return array(
+		'basedir' => $base,
+		'baseurl' => 'https://example.test/wp-content/uploads',
+	);
+}
+
+function add_query_arg( $args, $url ) {
+	if ( empty( $args ) ) {
+		return $url;
+	}
+	$sep = ( false === strpos( $url, '?' ) ) ? '?' : '&';
+	return $url . $sep . http_build_query( $args );
+}
+
+function wp_remote_get( $url, $args = array() ) {
+	$GLOBALS['fsr_test_http_requests'][] = array(
+		'method' => 'GET',
+		'url'    => $url,
+		'args'   => $args,
+	);
+	return $GLOBALS['fsr_test_http_response'];
+}
+
+function wp_remote_post( $url, $args = array() ) {
+	$GLOBALS['fsr_test_http_requests'][] = array(
+		'method' => 'POST',
+		'url'    => $url,
+		'args'   => $args,
+	);
+	return $GLOBALS['fsr_test_http_response'];
+}
+
+function wp_remote_request( $url, $args = array() ) {
+	$GLOBALS['fsr_test_http_requests'][] = array(
+		'method' => isset( $args['method'] ) ? $args['method'] : 'GET',
+		'url'    => $url,
+		'args'   => $args,
+	);
+	return $GLOBALS['fsr_test_http_response'];
+}
+
+function wp_remote_retrieve_response_code( $res ) {
+	return isset( $res['response']['code'] ) ? (int) $res['response']['code'] : 0;
+}
+
+function wp_remote_retrieve_body( $res ) {
+	return isset( $res['body'] ) ? (string) $res['body'] : '';
 }
 
 function is_wp_error( $thing ) {

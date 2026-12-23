@@ -13,22 +13,23 @@ Plugin open-source para WordPress que replica automáticamente tus notas y entra
 ## 🚀 Características Principales
 
 - **Conexión Directa con Meta**: Conecta directamente tu sitio WordPress con Facebook e Instagram mediante la API oficial de Meta Graph (`v25.0`).
-- **Generación Automática de Placas / Imágenes**:
-  - Dibuja en el servidor imágenes profesionales de 1080×1350 (formato vertical 4:5 óptimo para Instagram/Facebook) o 1080×1080 (cuadradas).
-  - Incluye la imagen destacada recortada inteligentemente, degradado para contraste de lectura, logo del sitio, categoría temática con barra de acento y tipografía cuidada.
+- **Generación Automática de Imágenes**:
+  - Dibuja en el servidor imágenes profesionales de 1080×1350 (vertical 4:5), 1080×1080 (cuadrada) y **1080×1920 (Stories 9:16)**.
+  - Incluye la imagen destacada recortada inteligentemente, degradado configurable, logo del sitio con posición elegible, categoría temática con barra de acento y paleta personalizable desde Ajustes.
+- **Customización Avanzada con Meta Graph API (costo \$0)**:
+  - **Primer comentario automático en Facebook** con el enlace de la nota para mejorar el alcance orgánico en modo foto.
+  - **Programación nativa de Meta** (`scheduled_publish_time` en Facebook cuando la espera es ≥ 10 min).
+  - **Stories en Facebook e Instagram** y **Carruseles automáticos en Instagram** cuando la nota incluye galería o imágenes adjuntas.
+  - **Borrado sincronizado en Facebook** si la entrada pasa a borrador o papelera.
 - **Plantillas Dinámicas y Variables**:
-  - Personalizables con etiquetas: `{titulo}`, `{resumen}`, `{enlace}`, `{categoria}`, `{hashtags}`.
+  - Personalizables con etiquetas: `{titulo}`, `{resumen}`, `{enlace}`, `{categoria}`, `{hashtags}`, `{tags}`, `{autor}`, `{fecha}`, más mapeo de hashtags por categoría.
 - **Control por Entrada (Metabox)**:
-  - Opción de omitir publicación en entradas específicas.
-  - Botón para publicar inmediatamente o reintentar.
-  - Vista previa en tiempo real de la imagen antes de publicar.
-  - Opción de reiniciar el estado para volver a publicar si se corrigió una nota.
-- **Modo Prueba (Dry Run)**:
-  - Genera la imagen y simula la publicación en el registro de actividad sin emitir contenido a tus redes sociales reales.
-- **Registro de Auditoría (Log)**:
-  - Guarda los últimos 60 eventos con detalle de errores, códigos de respuesta de Meta y enlaces a las notas.
-- **Privacidad y Seguridad**:
-  - Los tokens de acceso nunca se exponen en texto plano en el registro ni en el código fuente.
+  - Omitir publicación, sobrescribir título de la placa, textos propios para Facebook/Instagram, elegir modo foto/enlace por nota, publicar/reintentar vía `POST` y vista previa Feed/Story.
+- **Modo Prueba (Dry Run) y Registro de Auditoría (Log)**:
+  - Simula la publicación sin emitir contenido real y guarda los últimos 60 eventos con detalle de respuestas de Meta.
+- **Privacidad y Seguridad PHP**:
+  - Token cifrado en base de datos (`libsodium` / AES-256-CBC + HMAC) o definido vía constante `FSR_META_TOKEN` en `wp-config.php`.
+  - Autenticación exclusiva por cabecera `Bearer`, locks atómicos anti-duplicados, validación de rutas y MIME en GD y protección `.htaccess` (Apache 2.4/2.2).
 
 ---
 
@@ -45,7 +46,10 @@ free-social-replicator/
 ├── docs/
 │   └── guia-meta-graph.md        # Guía visual de permisos y tokens de Meta
 ├── includes/
-│   └── image.php                 # Motor GD para la composición de la placa
+│   ├── admin.php                 # Panel de ajustes, Metabox y acciones AJAX seguras
+│   ├── api.php                   # Cliente Meta Graph API (Bearer, Stories, Carruseles)
+│   ├── image.php                 # Motor GD para la composición de la placa
+│   └── publisher.php             # Variables de texto, locks atómicos y cron de publicación
 ├── tests/                        # Suite de pruebas unitarias (PHPUnit)
 ├── fsr.php                       # Archivo principal del plugin WordPress
 ├── uninstall.php                 # Limpieza completa al desinstalar
@@ -108,7 +112,7 @@ En el panel de la App, ve a **Permisos y características** (o Graph API Explore
 3. Completa los campos:
    - **Modo prueba**: Déjalo marcado inicialmente para verificar la generación de imágenes sin publicar en redes reales.
    - **ID de la página de Facebook**: Pega el ID numérico de tu página.
-   - **Token de acceso de la página**: Pega tu token de acceso de Meta.
+   - **Token de acceso de la página**: Pega tu token de acceso de Meta (se cifra en la base de datos al guardar; para máxima seguridad, podés definir `define( 'FSR_META_TOKEN', 'tu_token' );` en `wp-config.php`).
    - **Versión de la API**: Por defecto `v25.0` (o la versión vigente en Meta).
    - **Esperar antes de publicar**: Minutos que el plugin espera antes de enviar la publicación (recomendado: 3 a 5 minutos, para permitir corregir erratas o imágenes tras pulsar publicar).
    - **Formato de imagen**: Elige entre *Vertical 4:5 (1080×1350)* (ideal para feed de Instagram y móvil) o *Cuadrada (1080×1080)*.

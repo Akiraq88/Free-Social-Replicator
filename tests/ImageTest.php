@@ -1,6 +1,6 @@
 <?php
 /**
- * Composición de la placa: corte de líneas, tamaños de salida y filtros.
+ * Composición de la placa: corte de líneas, tamaños de salida, seguridad GD y filtros.
  *
  * @package FSR
  */
@@ -72,6 +72,27 @@ final class ImageTest extends TestCase {
 		@unlink( $args['out'] );
 	}
 
+	public function test_render_genera_una_placa_story_1080x1920() {
+		$args = $this->args(
+			array(
+				'h'           => 1920,
+				'out'         => sys_get_temp_dir() . '/fsr-test-story.jpg',
+				'show_cat'    => false,
+				'show_footer' => false,
+				'logo_pos'    => 'none',
+			)
+		);
+		@unlink( $args['out'] );
+
+		$this->assertTrue( fsr_render( $args ) );
+
+		$info = getimagesize( $args['out'] );
+		$this->assertSame( 1080, $info[0] );
+		$this->assertSame( 1920, $info[1] );
+
+		@unlink( $args['out'] );
+	}
+
 	public function test_wrap_corta_el_texto_sin_perder_palabras() {
 		$texto = 'El gobierno anunció un plan de obras públicas para la provincia y '
 			. 'aseguró que las tareas comenzarán antes de fin de año en varios municipios.';
@@ -114,5 +135,24 @@ final class ImageTest extends TestCase {
 		$this->assertContains( 'fsr_accent_color', $GLOBALS['fsr_test_filters'] );
 
 		@unlink( $this->args()['out'] );
+	}
+
+	public function test_filtros_con_valores_invalidos_no_rompen_el_render() {
+		$GLOBALS['fsr_test_filter_callbacks']['fsr_accent_color'] = function () {
+			return 'invalido';
+		};
+		$GLOBALS['fsr_test_filter_callbacks']['fsr_title_color']  = function () {
+			return array( -10, 999, 120 );
+		};
+
+		$this->assertTrue( fsr_render( $this->args() ) );
+		$this->assertSame( array( 0, 255, 120 ), fsr_clamp_rgb( array( -10, 999, 120 ), array( 1, 2, 3 ) ) );
+		$this->assertSame( array( 1, 2, 3 ), fsr_clamp_rgb( 'bad', array( 1, 2, 3 ) ) );
+
+		@unlink( $this->args()['out'] );
+	}
+
+	public function test_load_image_rechaza_archivos_no_imagen() {
+		$this->assertFalse( fsr_load_image( __FILE__ ) );
 	}
 }
