@@ -4,6 +4,7 @@
 ![WordPress Version](https://img.shields.io/badge/WordPress-5.8%2B-21759B.svg)
 ![PHP Version](https://img.shields.io/badge/PHP-7.4%2B-777BB4.svg)
 ![Meta Graph API](https://img.shields.io/badge/Meta%20Graph%20API-v25.0-0081FB.svg)
+[![CI](https://github.com/Akiraq88/Free-Social-Replicator/actions/workflows/ci.yml/badge.svg)](https://github.com/Akiraq88/Free-Social-Replicator/actions/workflows/ci.yml)
 
 Plugin open-source para WordPress que replica automáticamente tus notas y entradas en **Facebook Pages** e **Instagram Professional** utilizando la API oficial **Meta Graph**, sin intermediarios (como Zapier, Make o Buffer), sin suscripciones y sin límites artificiales.
 
@@ -35,13 +36,17 @@ Plugin open-source para WordPress que replica automáticamente tus notas y entra
 
 ```text
 free-social-replicator/
+├── .github/workflows/ci.yml      # Integración continua (php -l, PHPCS y PHPUnit)
 ├── assets/
 │   └── fonts/
 │       ├── Poppins-Bold.ttf      # Tipografía incluida para títulos
 │       ├── Poppins-Medium.ttf    # Tipografía incluida para etiquetas y pie
 │       └── LICENSE.txt           # Licencias de tipografías abiertas
+├── docs/
+│   └── guia-meta-graph.md        # Guía visual de permisos y tokens de Meta
 ├── includes/
 │   └── image.php                 # Motor GD para la composición de la placa
+├── tests/                        # Suite de pruebas unitarias (PHPUnit)
 ├── fsr.php                       # Archivo principal del plugin WordPress
 ├── uninstall.php                 # Limpieza completa al desinstalar
 ├── readme.txt                    # Metadatos estándar de WordPress
@@ -228,4 +233,4 @@ El generador utiliza automáticamente el logotipo cargado en tu tema de WordPres
 
 ## 📄 Licencia
 
-Este proyecto está bajo la licencia **GPLv2 o posterior**. Las fuentes Poppins y Josefin Sans están licenciadas bajo **SIL Open Font License 1.1**.
+Este proyecto está bajo la licencia **GPLv2 o posterior**. Las fuentes Poppins incluidas están licenciadas bajo **SIL Open Font License 1.1**.
