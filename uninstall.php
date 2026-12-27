@@ -19,6 +19,7 @@ function fsr_uninstall_site() {
 	delete_option( 'fsr_opts' );
 	delete_option( 'fsr_log' );
 	delete_transient( 'fsr_token_health' );
+	wp_clear_scheduled_hook( 'fsr_weekly_cleanup' );
 
 	$meta_keys = array(
 		'_fsr_fb',

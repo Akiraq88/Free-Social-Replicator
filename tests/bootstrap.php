@@ -13,6 +13,7 @@ define( 'FSR_TESTING', true );
 define( 'ABSPATH', dirname( __DIR__ ) . '/' );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );
+define( 'DAY_IN_SECONDS', 86400 );
 
 // Estado que los tests inspeccionan.
 $GLOBALS['fsr_test_options']          = array();
@@ -22,6 +23,7 @@ $GLOBALS['fsr_test_filter_callbacks'] = array();
 $GLOBALS['fsr_test_tags']             = array();
 $GLOBALS['fsr_test_post_meta']        = array();
 $GLOBALS['fsr_test_http_requests']    = array();
+$GLOBALS['fsr_test_http_queue']       = array();
 $GLOBALS['fsr_test_http_response']    = array(
 	'response' => array( 'code' => 200 ),
 	'body'     => '{"id":"999","post_id":"12345_999"}',
@@ -220,13 +222,20 @@ function add_query_arg( $args, $url ) {
 	return $url . $sep . http_build_query( $args );
 }
 
+function fsr_test_next_http_response() {
+	if ( ! empty( $GLOBALS['fsr_test_http_queue'] ) ) {
+		return array_shift( $GLOBALS['fsr_test_http_queue'] );
+	}
+	return $GLOBALS['fsr_test_http_response'];
+}
+
 function wp_remote_get( $url, $args = array() ) {
 	$GLOBALS['fsr_test_http_requests'][] = array(
 		'method' => 'GET',
 		'url'    => $url,
 		'args'   => $args,
 	);
-	return $GLOBALS['fsr_test_http_response'];
+	return fsr_test_next_http_response();
 }
 
 function wp_remote_post( $url, $args = array() ) {
@@ -235,7 +244,7 @@ function wp_remote_post( $url, $args = array() ) {
 		'url'    => $url,
 		'args'   => $args,
 	);
-	return $GLOBALS['fsr_test_http_response'];
+	return fsr_test_next_http_response();
 }
 
 function wp_remote_request( $url, $args = array() ) {
@@ -244,7 +253,7 @@ function wp_remote_request( $url, $args = array() ) {
 		'url'    => $url,
 		'args'   => $args,
 	);
-	return $GLOBALS['fsr_test_http_response'];
+	return fsr_test_next_http_response();
 }
 
 function wp_remote_retrieve_response_code( $res ) {

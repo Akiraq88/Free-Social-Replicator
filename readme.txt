@@ -4,7 +4,7 @@ Tags: social media, auto post, facebook, instagram, meta graph api, social auto 
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,13 @@ PHP 7.4 o superior con la extensión GD y soporte FreeType activados (solo reque
 Crea una App en developers.facebook.com de tipo Empresa ("Business"), añade los productos Facebook Pages e Instagram Graph API, y obtén un token de acceso de página con permisos `pages_manage_posts`, `pages_read_engagement`, `instagram_basic`, `instagram_content_publish`.
 
 == Changelog ==
+
+= 1.2.0 =
+* CI y gobernanza: agregado `.github/dependabot.yml`, workflow automático `.github/workflows/release.yml` con checksum SHA-256, matriz PHP `8.4` y paso `composer audit`.
+* Producción (Hostinger): limpieza automática semanal y manual de placas antiguas en `uploads/fsr/` según retención configurable (`cleanup_days`).
+* Seguridad de token: soporte opcional para `FSR_META_APP_ID` y `FSR_META_APP_SECRET` con alerta de vencimiento real vía `/debug_token` 7 días antes de expirar.
+* Nuevas funciones: soporte para Custom Post Types (CPTs), vista previa en vivo de la paleta en Ajustes, métricas básicas (Insights) cacheadas en el Metabox y documentación en inglés (`README.en.md`).
+* Pruebas: nuevos tests unitarios para `fsr_post_fb()`, `fsr_post_ig()`, carruseles, Stories, limpieza de disco y CPTs.
 
 = 1.1.0 =
 * Seguridad: cifrado del Access Token en reposo (libsodium / AES-256-CBC + HMAC) y soporte para constante `FSR_META_TOKEN` en `wp-config.php`.

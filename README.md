@@ -1,5 +1,7 @@
 # Free Social Replicator (FSR)
 
+**Español** | [English](README.en.md)
+
 ![License: GPL v2](https://img.shields.io/badge/License-GPLv2-blue.svg)
 ![WordPress Version](https://img.shields.io/badge/WordPress-5.8%2B-21759B.svg)
 ![PHP Version](https://img.shields.io/badge/PHP-7.4%2B-777BB4.svg)

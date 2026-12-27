@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: [ '7.4', '8.0', '8.1', '8.2', '8.3' ]
+        php: [ '7.4', '8.0', '8.1', '8.2', '8.3', '8.4' ]
     steps:
       - uses: actions/checkout@v7
 
@@ -48,6 +48,10 @@ jobs:
 
       - name: Instalar dependencias
         run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Auditoría de dependencias (Composer)
+        continue-on-error: true
+        run: composer audit --no-interaction --locked
 
       - name: PHPCS
         run: vendor/bin/phpcs --report=full

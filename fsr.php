@@ -3,7 +3,7 @@
  * Plugin Name: Free Social Replicator
  * Plugin URI:  https://github.com/Akiraq88/Free-Social-Replicator
  * Description: Publica automáticamente cada nota nueva en Facebook e Instagram con una imagen con título, resumen corto y enlace mediante la API oficial de Meta Graph.
- * Version:     1.1.0
+ * Version:     1.2.0
  * Author:      Free Social Replicator
  * Requires PHP: 7.4
  * Text Domain: free-social-replicator
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FSR_VERSION', '1.1.0' );
+define( 'FSR_VERSION', '1.2.0' );
 define( 'FSR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FSR_URL', plugin_dir_url( __FILE__ ) );
 
@@ -66,7 +66,27 @@ function fsr_defaults() {
 		'show_cat'         => '1',
 		'show_footer'      => '1',
 		'grad_opacity'     => 97,
+		'cleanup_days'     => 30,
+		'post_types'       => array( 'post' ),
 	);
+}
+
+/**
+ * Devuelve la lista saneada de Custom Post Types habilitados para replicar.
+ *
+ * @return array Lista de slugs de tipos de contenido (por defecto ['post']).
+ */
+function fsr_allowed_post_types() {
+	$o   = fsr_opts();
+	$raw = isset( $o['post_types'] ) && is_array( $o['post_types'] ) ? $o['post_types'] : array( 'post' );
+	$out = array();
+	foreach ( $raw as $pt ) {
+		$slug = sanitize_key( (string) $pt );
+		if ( '' !== $slug && 'attachment' !== $slug ) {
+			$out[] = $slug;
+		}
+	}
+	return empty( $out ) ? array( 'post' ) : array_values( array_unique( $out ) );
 }
 
 /**

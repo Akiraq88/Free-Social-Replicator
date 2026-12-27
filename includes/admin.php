@@ -35,7 +35,7 @@ add_action( 'wp_ajax_fsr_now', 'fsr_ajax_now' );
 function fsr_ajax_now() {
 	check_ajax_referer( 'fsr_metabox_actions', 'nonce' );
 	$pid = isset( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
-	if ( ! $pid || 'post' !== get_post_type( $pid ) || ! current_user_can( 'edit_post', $pid ) ) {
+	if ( ! $pid || ! in_array( get_post_type( $pid ), fsr_allowed_post_types(), true ) || ! current_user_can( 'edit_post', $pid ) ) {
 		wp_send_json_error( array( 'message' => 'No autorizado.' ), 403 );
 	}
 	fsr_release_lock( $pid );
@@ -53,7 +53,7 @@ add_action( 'wp_ajax_fsr_reset', 'fsr_ajax_reset' );
 function fsr_ajax_reset() {
 	check_ajax_referer( 'fsr_metabox_actions', 'nonce' );
 	$pid = isset( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
-	if ( ! $pid || 'post' !== get_post_type( $pid ) || ! current_user_can( 'edit_post', $pid ) ) {
+	if ( ! $pid || ! in_array( get_post_type( $pid ), fsr_allowed_post_types(), true ) || ! current_user_can( 'edit_post', $pid ) ) {
 		wp_send_json_error( array( 'message' => 'No autorizado.' ), 403 );
 	}
 	$keys = array( '_fsr_fb', '_fsr_ig', '_fsr_fb_story', '_fsr_ig_story', '_fsr_ig_container', '_fsr_ig_story_container', '_fsr_fb_sched_ts', '_fsr_status' );
@@ -72,7 +72,7 @@ add_action( 'admin_post_fsr_preview', 'fsr_admin_preview' );
 function fsr_admin_preview() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$pid = isset( $_GET['post'] ) ? absint( wp_unslash( $_GET['post'] ) ) : 0;
-	if ( ! $pid || 'post' !== get_post_type( $pid ) || ! current_user_can( 'edit_post', $pid ) ) {
+	if ( ! $pid || ! in_array( get_post_type( $pid ), fsr_allowed_post_types(), true ) || ! current_user_can( 'edit_post', $pid ) ) {
 		wp_die( esc_html__( 'No autorizado.', 'free-social-replicator' ) );
 	}
 	check_admin_referer( 'fsr_preview_' . $pid );
@@ -165,10 +165,44 @@ function fsr_admin_save() {
 	$logo_pos_in         = isset( $p['logo_pos'] ) ? sanitize_key( (string) $p['logo_pos'] ) : 'top-left';
 	$new['logo_pos']     = in_array( $logo_pos_in, $allowed_logo_pos, true ) ? $logo_pos_in : 'top-left';
 	$new['grad_opacity'] = max( 30, min( 100, (int) ( isset( $p['grad_opacity'] ) ? $p['grad_opacity'] : 97 ) ) );
+	$new['cleanup_days'] = max( 0, min( 365, (int) ( isset( $p['cleanup_days'] ) ? $p['cleanup_days'] : 30 ) ) );
+
+	$pt_in      = ( isset( $p['post_types'] ) && is_array( $p['post_types'] ) ) ? $p['post_types'] : array( 'post' );
+	$valid_pts  = get_post_types( array( 'public' => true ), 'names' );
+	$clean_pts  = array();
+	foreach ( $pt_in as $pt_raw ) {
+		$pt_slug = sanitize_key( (string) $pt_raw );
+		if ( 'attachment' !== $pt_slug && in_array( $pt_slug, $valid_pts, true ) ) {
+			$clean_pts[] = $pt_slug;
+		}
+	}
+	$new['post_types'] = empty( $clean_pts ) ? array( 'post' ) : array_values( array_unique( $clean_pts ) );
 
 	update_option( 'fsr_opts', $new, false );
 	delete_transient( 'fsr_token_health' );
+	if ( function_exists( 'fsr_schedule_weekly_cleanup' ) ) {
+		fsr_schedule_weekly_cleanup();
+	}
 	fsr_notice( 'success', 'Ajustes guardados.' );
+	fsr_back();
+}
+
+add_action( 'admin_post_fsr_cleanup', 'fsr_admin_cleanup' );
+/**
+ * Ejecuta manualmente la limpieza de placas antiguas en uploads/fsr/ vía POST.
+ *
+ * @return void
+ */
+function fsr_admin_cleanup() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'No autorizado.', 'free-social-replicator' ) );
+	}
+	check_admin_referer( 'fsr_cleanup' );
+	$o    = fsr_opts();
+	$days = (int) $o['cleanup_days'] > 0 ? (int) $o['cleanup_days'] : 30;
+	$res  = fsr_cleanup_old_images( $days );
+	$kb   = round( $res['freed'] / 1024, 1 );
+	fsr_notice( 'success', 'Limpieza completada: ' . $res['deleted'] . ' placas eliminadas (' . $kb . ' KB liberados) con antigüedad > ' . $days . ' días.' );
 	fsr_back();
 }
 
@@ -224,7 +258,9 @@ add_action( 'add_meta_boxes', 'fsr_add_metabox' );
  * @return void
  */
 function fsr_add_metabox() {
-	add_meta_box( 'fsr_metabox', 'Free Social Replicator', 'fsr_metabox', 'post', 'side', 'default' );
+	foreach ( fsr_allowed_post_types() as $pt ) {
+		add_meta_box( 'fsr_metabox', 'Free Social Replicator', 'fsr_metabox', $pt, 'side', 'default' );
+	}
 }
 
 /**
@@ -276,6 +312,20 @@ function fsr_metabox( $post ) {
 	</details>
 
 	<?php if ( 'publish' === $post->post_status ) : ?>
+		<?php
+		$insights = function_exists( 'fsr_fetch_insights' ) ? fsr_fetch_insights( $post->ID ) : array();
+		if ( ! empty( $insights ) ) :
+			?>
+			<p style="font-size:12px;color:#374151;background:#f3f4f6;padding:6px 8px;border-radius:4px">
+				<strong>Métricas:</strong>
+				<?php if ( isset( $insights['fb'] ) ) : ?>
+					<br>FB: <?php echo (int) $insights['fb']['reactions']; ?> reacciones · <?php echo (int) $insights['fb']['comments']; ?> comentarios
+				<?php endif; ?>
+				<?php if ( isset( $insights['ig'] ) ) : ?>
+					<br>IG: <?php echo (int) $insights['ig']['likes']; ?> likes · <?php echo (int) $insights['ig']['comments']; ?> comentarios
+				<?php endif; ?>
+			</p>
+		<?php endif; ?>
 		<?php
 		$ajax_nonce = wp_create_nonce( 'fsr_metabox_actions' );
 		$prev_feed  = wp_nonce_url( admin_url( 'admin-post.php?action=fsr_preview&post=' . $post->ID . '&variant=feed' ), 'fsr_preview_' . $post->ID );
@@ -329,7 +379,7 @@ function fsr_metabox( $post ) {
 	<?php
 }
 
-add_action( 'save_post_post', 'fsr_save_metabox', 10, 1 );
+add_action( 'save_post', 'fsr_save_metabox', 10, 1 );
 /**
  * Guarda las opciones personalizadas de la entrada desde el metabox.
  *
@@ -337,6 +387,9 @@ add_action( 'save_post_post', 'fsr_save_metabox', 10, 1 );
  * @return void
  */
 function fsr_save_metabox( $post_id ) {
+	if ( ! in_array( get_post_type( $post_id ), fsr_allowed_post_types(), true ) ) {
+		return;
+	}
 	if ( ! isset( $_POST['fsr_meta_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['fsr_meta_nonce'] ) ), 'fsr_meta' ) ) {
 		return;
 	}
@@ -380,44 +433,50 @@ function fsr_save_metabox( $post_id ) {
 	}
 }
 
-add_filter(
-	'manage_post_posts_columns',
-	function ( $cols ) {
-		$cols['fsr_social'] = 'Redes (FSR)';
-		return $cols;
-	}
-);
-
 add_action(
-	'manage_post_posts_custom_column',
-	function ( $col, $post_id ) {
-		if ( 'fsr_social' !== $col ) {
-			return;
+	'admin_init',
+	function () {
+		foreach ( fsr_allowed_post_types() as $pt ) {
+			add_filter(
+				'manage_' . $pt . '_posts_columns',
+				function ( $cols ) {
+					$cols['fsr_social'] = 'Redes (FSR)';
+					return $cols;
+				}
+			);
+			add_action(
+				'manage_' . $pt . '_posts_custom_column',
+				function ( $col, $post_id ) {
+					if ( 'fsr_social' !== $col ) {
+						return;
+					}
+					$fb  = get_post_meta( $post_id, '_fsr_fb', true );
+					$ig  = get_post_meta( $post_id, '_fsr_ig', true );
+					$fbs = get_post_meta( $post_id, '_fsr_fb_story', true );
+					$igs = get_post_meta( $post_id, '_fsr_ig_story', true );
+					if ( get_post_meta( $post_id, '_fsr_skip', true ) ) {
+						echo esc_html__( 'Omitida', 'free-social-replicator' );
+					} elseif ( $fb || $ig || $fbs || $igs ) {
+						$parts = array();
+						if ( $fb ) {
+							$parts[] = 'FB ✓';
+						}
+						if ( $ig ) {
+							$parts[] = 'IG ✓';
+						}
+						if ( $fbs || $igs ) {
+							$parts[] = 'Story ✓';
+						}
+						echo esc_html( implode( ' ', $parts ) );
+					} else {
+						echo '—';
+					}
+				},
+				10,
+				2
+			);
 		}
-		$fb  = get_post_meta( $post_id, '_fsr_fb', true );
-		$ig  = get_post_meta( $post_id, '_fsr_ig', true );
-		$fbs = get_post_meta( $post_id, '_fsr_fb_story', true );
-		$igs = get_post_meta( $post_id, '_fsr_ig_story', true );
-		if ( get_post_meta( $post_id, '_fsr_skip', true ) ) {
-			echo esc_html__( 'Omitida', 'free-social-replicator' );
-		} elseif ( $fb || $ig || $fbs || $igs ) {
-			$parts = array();
-			if ( $fb ) {
-				$parts[] = 'FB ✓';
-			}
-			if ( $ig ) {
-				$parts[] = 'IG ✓';
-			}
-			if ( $fbs || $igs ) {
-				$parts[] = 'Story ✓';
-			}
-			echo esc_html( implode( ' ', $parts ) );
-		} else {
-			echo '—';
-		}
-	},
-	10,
-	2
+	}
 );
 
 /* ======================================================================
@@ -462,6 +521,9 @@ function fsr_settings_page() {
 	}
 	$token_const  = ( defined( 'FSR_META_TOKEN' ) && '' !== trim( (string) FSR_META_TOKEN ) );
 	$token_health = ( ! empty( $o['token'] ) && ! empty( $o['page_id'] ) ) ? fsr_check_token_health( false ) : null;
+	$upload_stats = function_exists( 'fsr_uploads_stats' ) ? fsr_uploads_stats() : array( 'count' => 0, 'bytes' => 0 );
+	$public_pts   = get_post_types( array( 'public' => true ), 'objects' );
+	$enabled_pts  = fsr_allowed_post_types();
 	?>
 	<div class="wrap">
 		<h1>Free Social Replicator <small style="font-weight:normal;font-size:14px">v<?php echo esc_html( FSR_VERSION ); ?></small></h1>
@@ -473,6 +535,8 @@ function fsr_settings_page() {
 		<?php endif; ?>
 		<?php if ( is_array( $token_health ) && empty( $token_health['ok'] ) ) : ?>
 			<div class="notice notice-error"><p><strong>Alerta de token Meta:</strong> <?php echo esc_html( $token_health['message'] ); ?></p></div>
+		<?php elseif ( is_array( $token_health ) && ! empty( $token_health['expiring'] ) ) : ?>
+			<div class="notice notice-warning"><p><strong>Token próximo a vencer:</strong> <?php echo esc_html( $token_health['message'] ); ?></p></div>
 		<?php endif; ?>
 
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -506,6 +570,20 @@ function fsr_settings_page() {
 
 			<h2>2. Comportamiento y Automatización</h2>
 			<table class="form-table" role="presentation">
+				<tr><th>Tipos de contenido (CPTs)</th><td>
+					<?php foreach ( $public_pts as $pt_slug => $pt_obj ) : ?>
+						<?php
+						if ( 'attachment' === $pt_slug ) {
+							continue;
+						}
+						?>
+						<label style="margin-right:12px">
+							<input type="checkbox" name="post_types[]" value="<?php echo esc_attr( $pt_slug ); ?>" <?php checked( in_array( $pt_slug, $enabled_pts, true ) ); ?>>
+							<?php echo esc_html( $pt_obj->labels->name ); ?> (<code><?php echo esc_html( $pt_slug ); ?></code>)
+						</label>
+					<?php endforeach; ?>
+				</td></tr>
+				<tr><th><label for="cleanup_days">Retención de placas en disco</label></th><td><input id="cleanup_days" name="cleanup_days" type="number" min="0" max="365" class="small-text" value="<?php echo esc_attr( $o['cleanup_days'] ); ?>"> días <span class="description">(limpieza semanal automática en <code>uploads/fsr/</code>; poné 0 para desactivar)</span></td></tr>
 				<tr><th><label for="delay">Esperar antes de publicar</label></th><td><input id="delay" name="delay" type="number" min="1" max="120" class="small-text" value="<?php echo esc_attr( $o['delay'] ); ?>"> minutos <span class="description">(permite corregir la nota recién publicada)</span></td></tr>
 				<tr><th><label for="max_age">Ignorar notas más viejas de</label></th><td><input id="max_age" name="max_age" type="number" min="1" max="168" class="small-text" value="<?php echo esc_attr( $o['max_age'] ); ?>"> horas</td></tr>
 				<tr><th>Facebook publica</th><td>
@@ -558,6 +636,48 @@ function fsr_settings_page() {
 					<label><input type="checkbox" name="show_footer" value="1" <?php checked( $o['show_footer'], '1' ); ?>> Mostrar dominio del sitio al pie</label>
 				</td></tr>
 				<tr><th><label for="grad_opacity">Intensidad del degradado</label></th><td><input id="grad_opacity" name="grad_opacity" type="number" min="30" max="100" class="small-text" value="<?php echo esc_attr( $o['grad_opacity'] ); ?>"> %</td></tr>
+				<tr><th>Vista previa rápida</th><td>
+					<div id="fsr-live-preview" style="position:relative;width:270px;height:338px;border-radius:8px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.22);background:<?php echo esc_attr( $o['color_bg'] ); ?>;font-family:Poppins,system-ui,sans-serif">
+						<div id="fsr-lp-grad" style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(11,11,13,.45) 0%,rgba(11,11,13,0) 35%,rgba(11,11,13,<?php echo esc_attr( round( (int) $o['grad_opacity'] / 100, 2 ) ); ?>) 100%)"></div>
+						<div id="fsr-lp-logo" style="position:absolute;top:14px;left:18px;width:48px;height:28px;border-radius:4px;background:rgba(255,255,255,.88);color:#111;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center">LOGO</div>
+						<div style="position:absolute;left:18px;right:18px;bottom:18px">
+							<div id="fsr-lp-bar" style="width:28px;height:4px;margin-bottom:6px;background:<?php echo esc_attr( $o['color_accent'] ); ?>"></div>
+							<div id="fsr-lp-cat" style="font-size:10px;font-weight:600;letter-spacing:.06em;margin-bottom:4px;color:<?php echo esc_attr( $o['color_cat'] ); ?>">ACTUALIDAD</div>
+							<div id="fsr-lp-title" style="font-size:16px;font-weight:700;line-height:1.25;margin-bottom:10px;color:<?php echo esc_attr( $o['color_title'] ); ?>">Título de ejemplo de la nota publicada</div>
+							<div id="fsr-lp-footer" style="font-size:10px;color:<?php echo esc_attr( $o['color_footer'] ); ?>"><?php echo esc_html( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ); ?></div>
+						</div>
+					</div>
+					<script>
+					(function(){
+						function q(n){ return document.querySelector('[name="' + n + '"]'); }
+						var card = document.getElementById('fsr-live-preview');
+						function sync(){
+							if (!card) return;
+							var checkedFmt = document.querySelector('[name="img_fmt"]:checked');
+							card.style.height = (checkedFmt && checkedFmt.value === 'square') ? '270px' : '338px';
+							card.style.background = q('color_bg').value;
+							document.getElementById('fsr-lp-cat').style.color = q('color_cat').value;
+							document.getElementById('fsr-lp-cat').style.display = q('show_cat').checked ? 'block' : 'none';
+							document.getElementById('fsr-lp-bar').style.background = q('color_accent').value;
+							document.getElementById('fsr-lp-title').style.color = q('color_title').value;
+							document.getElementById('fsr-lp-footer').style.color = q('color_footer').value;
+							document.getElementById('fsr-lp-footer').style.display = q('show_footer').checked ? 'block' : 'none';
+							var op = Math.max(30, Math.min(100, parseInt(q('grad_opacity').value || '97', 10))) / 100;
+							document.getElementById('fsr-lp-grad').style.background = 'linear-gradient(to bottom,rgba(11,11,13,.45) 0%,rgba(11,11,13,0) 35%,rgba(11,11,13,' + op + ') 100%)';
+							var logo = document.getElementById('fsr-lp-logo');
+							var pos = q('logo_pos').value;
+							logo.style.display = (pos === 'none') ? 'none' : 'flex';
+							logo.style.left = (pos === 'top-right') ? 'auto' : (pos === 'top-center' ? 'calc(50% - 24px)' : '18px');
+							logo.style.right = (pos === 'top-right') ? '18px' : 'auto';
+						}
+						document.querySelectorAll('[name^="color_"],[name="logo_pos"],[name="show_cat"],[name="show_footer"],[name="grad_opacity"],[name="img_fmt"]').forEach(function(el){
+							el.addEventListener('input', sync);
+							el.addEventListener('change', sync);
+						});
+						sync();
+					})();
+					</script>
+				</td></tr>
 			</table>
 			<?php submit_button( 'Guardar ajustes' ); ?>
 		</form>
@@ -567,6 +687,11 @@ function fsr_settings_page() {
 			<input type="hidden" name="action" value="fsr_test">
 			<?php wp_nonce_field( 'fsr_test' ); ?>
 			<button type="submit" class="button">Probar conexión con Meta</button>
+		</form>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;margin-right:8px">
+			<input type="hidden" name="action" value="fsr_cleanup">
+			<?php wp_nonce_field( 'fsr_cleanup' ); ?>
+			<button type="submit" class="button">Limpiar placas antiguas (<?php echo (int) $upload_stats['count']; ?> · <?php echo esc_html( round( $upload_stats['bytes'] / 1024 / 1024, 2 ) ); ?> MB)</button>
 		</form>
 		<?php if ( $last ) : ?>
 			<a class="button" target="_blank" rel="noopener" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=fsr_preview&post=' . $last[0]->ID . '&variant=feed' ), 'fsr_preview_' . $last[0]->ID ) ); ?>">Ver placa Feed (última nota)</a>

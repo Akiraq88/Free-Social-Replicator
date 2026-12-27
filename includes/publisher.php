@@ -310,6 +310,102 @@ function fsr_make_image( $post_id, $variant = 'feed' ) {
 }
 
 /**
+ * Devuelve la cantidad y peso total en bytes de placas JPEG almacenadas en uploads/fsr/.
+ *
+ * @return array Array ('count' => int, 'bytes' => int).
+ */
+function fsr_uploads_stats() {
+	list( $dir ) = fsr_upload_dir();
+	$count       = 0;
+	$bytes       = 0;
+	foreach ( (array) glob( $dir . '/post-*.jpg' ) as $f ) {
+		if ( is_file( $f ) ) {
+			++$count;
+			$size = @filesize( $f );
+			if ( false !== $size ) {
+				$bytes += (int) $size;
+			}
+		}
+	}
+	return array(
+		'count' => $count,
+		'bytes' => $bytes,
+	);
+}
+
+/**
+ * Elimina placas JPEG más antiguas que $days días preservando index.php y .htaccess.
+ *
+ * @param int|null $days Días de retención (null usa el ajuste cleanup_days; 0 desactiva).
+ * @return array Array ('deleted' => int, 'freed' => int).
+ */
+function fsr_cleanup_old_images( $days = null ) {
+	if ( null === $days ) {
+		$o    = fsr_opts();
+		$days = isset( $o['cleanup_days'] ) ? (int) $o['cleanup_days'] : 30;
+	}
+	$days = (int) $days;
+	if ( $days <= 0 ) {
+		return array(
+			'deleted' => 0,
+			'freed'   => 0,
+		);
+	}
+	list( $dir ) = fsr_upload_dir();
+	$cutoff      = time() - ( $days * DAY_IN_SECONDS );
+	$deleted     = 0;
+	$freed       = 0;
+	foreach ( (array) glob( $dir . '/post-*.jpg' ) as $f ) {
+		if ( ! is_file( $f ) ) {
+			continue;
+		}
+		$mtime = @filemtime( $f );
+		if ( false !== $mtime && $mtime < $cutoff ) {
+			$size = @filesize( $f );
+			if ( @unlink( $f ) ) {
+				++$deleted;
+				$freed += ( false !== $size ) ? (int) $size : 0;
+			}
+		}
+	}
+	return array(
+		'deleted' => $deleted,
+		'freed'   => $freed,
+	);
+}
+
+add_action( 'init', 'fsr_schedule_weekly_cleanup' );
+/**
+ * Programa la limpieza semanal automática de placas antiguas si la retención está activa.
+ *
+ * @return void
+ */
+function fsr_schedule_weekly_cleanup() {
+	$o = fsr_opts();
+	if ( (int) $o['cleanup_days'] > 0 ) {
+		if ( ! wp_next_scheduled( 'fsr_weekly_cleanup' ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'weekly', 'fsr_weekly_cleanup' );
+		}
+	} else {
+		wp_clear_scheduled_hook( 'fsr_weekly_cleanup' );
+	}
+}
+
+add_action( 'fsr_weekly_cleanup', 'fsr_run_weekly_cleanup' );
+/**
+ * Ejecuta la tarea programada de limpieza semanal y registra el resultado si borró archivos.
+ *
+ * @return void
+ */
+function fsr_run_weekly_cleanup() {
+	$res = fsr_cleanup_old_images();
+	if ( $res['deleted'] > 0 ) {
+		$kb = round( $res['freed'] / 1024, 1 );
+		fsr_log( 0, 'img', 'ok', 'Limpieza automática: ' . $res['deleted'] . ' placas antiguas eliminadas (' . $kb . ' KB liberados).' );
+	}
+}
+
+/**
  * Recopila URLs de imágenes adicionales de la entrada para carruseles de Instagram.
  *
  * @param int $post_id ID de la entrada.
@@ -393,7 +489,7 @@ add_action( 'transition_post_status', 'fsr_on_transition', 10, 3 );
  * @return void
  */
 function fsr_on_transition( $new, $old, $post ) {
-	if ( 'post' !== $post->post_type || wp_is_post_revision( $post->ID ) || defined( 'WP_IMPORTING' ) ) {
+	if ( ! in_array( $post->post_type, fsr_allowed_post_types(), true ) || wp_is_post_revision( $post->ID ) || defined( 'WP_IMPORTING' ) ) {
 		return;
 	}
 	$o = fsr_opts();
@@ -453,7 +549,7 @@ add_action( 'fsr_run', 'fsr_run', 10, 2 );
  */
 function fsr_run( $post_id, $attempt = 1, $manual = false ) {
 	$post = get_post( $post_id );
-	if ( ! $post || 'publish' !== $post->post_status || 'post' !== $post->post_type ) {
+	if ( ! $post || 'publish' !== $post->post_status || ! in_array( $post->post_type, fsr_allowed_post_types(), true ) ) {
 		return;
 	}
 	if ( get_post_meta( $post_id, '_fsr_skip', true ) ) {

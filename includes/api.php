@@ -90,6 +90,9 @@ function fsr_check_token_health( $force = false ) {
 			'ok'         => false,
 			'message'    => 'Falta configurar el token o el ID de página.',
 			'checked_at' => time(),
+			'expires_at' => 0,
+			'days_left'  => null,
+			'expiring'   => false,
 		);
 	}
 	if ( ! $force ) {
@@ -98,12 +101,76 @@ function fsr_check_token_health( $force = false ) {
 			return $cached;
 		}
 	}
+
+	// Si el usuario definió App ID y App Secret en wp-config.php, consultamos expiración real vía /debug_token.
+	if ( defined( 'FSR_META_APP_ID' ) && defined( 'FSR_META_APP_SECRET' ) && '' !== trim( (string) FSR_META_APP_ID ) && '' !== trim( (string) FSR_META_APP_SECRET ) ) {
+		$app_token = trim( (string) FSR_META_APP_ID ) . '|' . trim( (string) FSR_META_APP_SECRET );
+		$ver       = preg_match( '/^v\d{1,3}\.\d$/', (string) $o['api_ver'] ) ? $o['api_ver'] : 'v25.0';
+		$dbg_url   = add_query_arg(
+			array( 'input_token' => $o['token'] ),
+			'https://graph.facebook.com/' . rawurlencode( $ver ) . '/debug_token'
+		);
+		$dbg_res   = wp_remote_get(
+			$dbg_url,
+			array(
+				'timeout'   => 15,
+				'sslverify' => true,
+				'headers'   => array(
+					'Accept'        => 'application/json',
+					'Authorization' => 'Bearer ' . $app_token,
+				),
+			)
+		);
+		if ( ! is_wp_error( $dbg_res ) ) {
+			$dbg_code = (int) wp_remote_retrieve_response_code( $dbg_res );
+			$dbg_json = json_decode( wp_remote_retrieve_body( $dbg_res ), true );
+			if ( $dbg_code >= 200 && $dbg_code < 300 && isset( $dbg_json['data'] ) && is_array( $dbg_json['data'] ) ) {
+				$data       = $dbg_json['data'];
+				$is_valid   = ! empty( $data['is_valid'] );
+				$expires_at = isset( $data['expires_at'] ) ? (int) $data['expires_at'] : 0;
+				$days_left  = ( $expires_at > 0 ) ? (int) floor( ( $expires_at - time() ) / DAY_IN_SECONDS ) : null;
+				$expiring   = ( null !== $days_left && $days_left <= 7 );
+				if ( ! $is_valid ) {
+					$state = array(
+						'ok'         => false,
+						'message'    => 'El token de Meta no es válido o expiró. Generá uno nuevo.',
+						'checked_at' => time(),
+						'expires_at' => $expires_at,
+						'days_left'  => $days_left,
+						'expiring'   => true,
+					);
+					set_transient( 'fsr_token_health', $state, 2 * HOUR_IN_SECONDS );
+					return $state;
+				}
+				$msg = ( 0 === $expires_at )
+					? 'Token válido (sin vencimiento).'
+					: 'Token válido. Expira en ' . max( 0, (int) $days_left ) . ' días.';
+				if ( $expiring ) {
+					$msg = 'El token de Meta vence en ' . max( 0, (int) $days_left ) . ' días. Renovalo antes de que corte las publicaciones.';
+				}
+				$state = array(
+					'ok'         => true,
+					'message'    => $msg,
+					'checked_at' => time(),
+					'expires_at' => $expires_at,
+					'days_left'  => $days_left,
+					'expiring'   => $expiring,
+				);
+				set_transient( 'fsr_token_health', $state, 12 * HOUR_IN_SECONDS );
+				return $state;
+			}
+		}
+	}
+
 	$r = fsr_graph( 'GET', $o['page_id'], array( 'fields' => 'id,name' ) );
 	if ( is_wp_error( $r ) ) {
 		$state = array(
 			'ok'         => false,
 			'message'    => fsr_scrub( $r->get_error_message() ),
 			'checked_at' => time(),
+			'expires_at' => 0,
+			'days_left'  => null,
+			'expiring'   => false,
 		);
 		set_transient( 'fsr_token_health', $state, 2 * HOUR_IN_SECONDS );
 		return $state;
@@ -112,9 +179,57 @@ function fsr_check_token_health( $force = false ) {
 		'ok'         => true,
 		'message'    => 'Conectado a "' . ( isset( $r['name'] ) ? $r['name'] : $o['page_id'] ) . '".',
 		'checked_at' => time(),
+		'expires_at' => 0,
+		'days_left'  => null,
+		'expiring'   => false,
 	);
 	set_transient( 'fsr_token_health', $state, 12 * HOUR_IN_SECONDS );
 	return $state;
+}
+
+/**
+ * Consulta y cachea (1 hora) métricas básicas de interacción de un post ya publicado en FB/IG.
+ *
+ * @param int $post_id ID de la entrada en WordPress.
+ * @return array Métricas con claves opcionales 'fb' y 'ig'.
+ */
+function fsr_fetch_insights( $post_id ) {
+	$o = fsr_opts();
+	if ( empty( $o['token'] ) || ! empty( $o['dry_run'] ) ) {
+		return array();
+	}
+	$fb_id = (string) get_post_meta( $post_id, '_fsr_fb', true );
+	$ig_id = (string) get_post_meta( $post_id, '_fsr_ig', true );
+	if ( ( '' === $fb_id || 'ok' === $fb_id ) && '' === $ig_id ) {
+		return array();
+	}
+	$cache_key = 'fsr_insights_' . (int) $post_id;
+	$cached    = get_transient( $cache_key );
+	if ( is_array( $cached ) ) {
+		return $cached;
+	}
+
+	$out = array();
+	if ( '' !== $fb_id && 'ok' !== $fb_id && preg_match( '/^[0-9_]+$/', $fb_id ) ) {
+		$fb = fsr_graph( 'GET', $fb_id, array( 'fields' => 'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)' ) );
+		if ( is_array( $fb ) ) {
+			$out['fb'] = array(
+				'reactions' => isset( $fb['reactions']['summary']['total_count'] ) ? (int) $fb['reactions']['summary']['total_count'] : 0,
+				'comments'  => isset( $fb['comments']['summary']['total_count'] ) ? (int) $fb['comments']['summary']['total_count'] : 0,
+			);
+		}
+	}
+	if ( '' !== $ig_id && fsr_is_valid_meta_id( $ig_id ) ) {
+		$ig = fsr_graph( 'GET', $ig_id, array( 'fields' => 'like_count,comments_count' ) );
+		if ( is_array( $ig ) ) {
+			$out['ig'] = array(
+				'likes'    => isset( $ig['like_count'] ) ? (int) $ig['like_count'] : 0,
+				'comments' => isset( $ig['comments_count'] ) ? (int) $ig['comments_count'] : 0,
+			);
+		}
+	}
+	set_transient( $cache_key, $out, HOUR_IN_SECONDS );
+	return $out;
 }
 
 /**

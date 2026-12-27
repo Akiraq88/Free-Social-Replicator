@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Empaquetar y publicar Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Preparar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Verificar sintaxis (php -l)
+        run: |
+          set -euo pipefail
+          for archivo in fsr.php index.php uninstall.php includes/index.php includes/image.php includes/api.php includes/publisher.php includes/admin.php; do
+            php -l "$archivo"
+          done
+
+      - name: Generar paquete free-social-replicator.zip y checksum
+        run: |
+          set -euo pipefail
+          rm -rf dist && mkdir -p dist/free-social-replicator
+          cp -r fsr.php index.php uninstall.php readme.txt README.md LICENSE includes assets docs dist/free-social-replicator/
+          (cd dist && zip -r ../free-social-replicator.zip free-social-replicator)
+          sha256sum free-social-replicator.zip > free-social-replicator.zip.sha256
+          cat free-social-replicator.zip.sha256
+
+      - name: Publicar o actualizar Release en GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" free-social-replicator.zip free-social-replicator.zip.sha256 --clobber
+          else
+            gh release create "$TAG" free-social-replicator.zip free-social-replicator.zip.sha256 \
+              --title "Free Social Replicator ${TAG}" \
+              --generate-notes
+          fi
